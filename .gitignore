@@ -221,3 +221,15 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# ExoScope generated datasets
+data/raw/*.csv
+data/processed/*.csv
+
+# ExoScope generated database
+*.db
+*.sqlite
+*.sqlite3
+
+# Local VS Code settings
+.vscode/
