@@ -5,9 +5,17 @@ from requests.adapters import HTTPAdapter
 from urllib3.util.retry import Retry
 import sys
 
+
+# ==============================
+# Configuration
+# ==============================
+
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
+OUTPUT_PATH = PROJECT_ROOT / "data" / "raw" / "exoplanets.csv"
+
 API_URL = "https://exoplanetarchive.ipac.caltech.edu/TAP/sync"
 
-query = """
+QUERY = """
 SELECT
     pl_name,
     hostname,
@@ -25,46 +33,85 @@ SELECT
 FROM pscomppars
 """
 
-params = {
-    "query": query,
+PARAMS = {
+    "query": QUERY,
     "format": "json"
 }
 
-retry_strategy = Retry(
-    total=3,
-    backoff_factor=1,
-    status_forcelist=[429, 500, 502, 503, 504],
-    allowed_methods=["GET"]
-)
 
-session = requests.Session()
+# ==============================
+# Data retrieval functions
+# ==============================
 
-adapter = HTTPAdapter(max_retries=retry_strategy)
+def create_session():
+    """Create an HTTP session with automatic retry behavior."""
 
-session.mount("https://", adapter)
+    retry_strategy = Retry(
+        total=3,
+        backoff_factor=1,
+        status_forcelist=[429, 500, 502, 503, 504],
+        allowed_methods=["GET"]
+    )
 
-try:
-    response = session.get(API_URL, params=params, timeout=30)
-    response.raise_for_status()
-    data = response.json()
+    session = requests.Session()
 
-except requests.exceptions.RequestException as error:
-    print(f"Error retrieving NASA exoplanet data: {error}")
-    sys.exit(1)
+    adapter = HTTPAdapter(max_retries=retry_strategy)
 
-if not data:
-    print("Error: NASA returned an empty dataset.")
-    sys.exit(1)
+    session.mount("https://", adapter)
 
-df = pd.DataFrame(data)
+    return session
 
-PROJECT_ROOT = Path(__file__).resolve().parent.parent
-OUTPUT_PATH = PROJECT_ROOT / "data" / "raw" / "exoplanets.csv"
 
-OUTPUT_PATH.parent.mkdir(parents=True, exist_ok=True)
+def fetch_data():
+    """Retrieve exoplanet data from the NASA Exoplanet Archive."""
 
-df.to_csv(OUTPUT_PATH, index=False)
+    with create_session() as session:
+        response = session.get(
+            API_URL,
+            params=PARAMS,
+            timeout=30
+        )
 
-print(f"Total planets retrieved: {len(df)}")
-print(f"Dataset dimensions: {df.shape}")
-print("Dataset successfully saved to data/raw/exoplanets.csv")
+        response.raise_for_status()
+
+        data = response.json()
+
+    if not data:
+        raise ValueError("NASA returned an empty dataset.")
+
+    return pd.DataFrame(data)
+
+
+def save_data(df):
+    """Save the raw exoplanet dataset to a CSV file."""
+
+    OUTPUT_PATH.parent.mkdir(parents=True, exist_ok=True)
+
+    df.to_csv(OUTPUT_PATH, index=False)
+
+
+# ==============================
+# Main execution
+# ==============================
+
+def main():
+    print("ExoScope Data Retrieval")
+    print("-" * 30)
+
+    try:
+        df = fetch_data()
+
+        save_data(df)
+
+    except (requests.exceptions.RequestException, ValueError, OSError) as error:
+        print(f"Error retrieving or saving exoplanet data: {error}")
+        sys.exit(1)
+
+    print("\nData retrieval completed successfully.")
+    print(f"Total planets retrieved: {len(df)}")
+    print(f"Dataset dimensions: {df.shape}")
+    print(f"Raw dataset saved to: {OUTPUT_PATH}")
+
+
+if __name__ == "__main__":
+    main()

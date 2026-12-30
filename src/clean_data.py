@@ -1,43 +1,16 @@
 import pandas as pd
 from pathlib import Path
 
-# Define the location of our raw dataset
+# ==============================
+# Configuration
+# ==============================
+
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 INPUT_PATH = PROJECT_ROOT / "data" / "raw" / "exoplanets.csv"
 OUTPUT_PATH = PROJECT_ROOT / "data" / "processed" / "exoplanets_clean.csv"
 
-# Load the raw CSV into a Pandas DataFrame
-df = pd.read_csv(INPUT_PATH)
-
-# Display the dataset dimensions
-print("Dataset successfully loaded.")
-print(f"Dataset dimensions: {df.shape}")
-
-# Preview the first five records
-# print("\nFirst 5 records:")
-# print(df.head())
-
-# Identify missing values in each column
-missing_values = df.isna().sum()
-
-# print("\nMissing values per column:")
-# print(missing_values)
-
-# Calculate the percentage of missing values
-missing_percentage = (missing_values / len(df)) * 100
-
-# print("\nMissing value percentages:")
-# print(missing_percentage.round(2))
-
-# Check for completely identical records
-duplicate_rows = df.duplicated().sum()
-
-# Check for repeated planet names
-duplicate_planets = df.duplicated(subset=["pl_name"]).sum()
-
-
 # Map NASA column names to descriptive names
-column_names = {
+COLUMN_NAMES = {
     "pl_name": "planet_name",
     "hostname": "host_star",
     "disc_year": "discovery_year",
@@ -53,17 +26,8 @@ column_names = {
     "st_mass": "stellar_mass_solar"
 }
 
-# Rename DataFrame columns
-df = df.rename(columns=column_names)
-
-
-# Inspect column names, data types, and non-null values
-# print("\nDataset information:")
-# df.info()
-
-
 # Scientific measurements expected to be positive
-measurement_columns = [
+MEASUREMENT_COLUMNS = [
     "planet_radius_earth",
     "planet_mass_earth",
     "orbital_period_days",
@@ -75,26 +39,79 @@ measurement_columns = [
     "stellar_mass_solar"
 ]
 
-# Check for non-positive measurements
-# print("\nInvalid measurement counts:")
 
- # for column in measurement_columns:
-    # invalid_count = (df[column] <= 0).sum()
-    # print(f"{column}: {invalid_count}")
+# ==============================
+# Data processing functions
+# ==============================
 
-
-# Ensure the processed data directory exists
-OUTPUT_PATH.parent.mkdir(parents=True, exist_ok=True)
-
-# Save the cleaned dataset
-df.to_csv(OUTPUT_PATH, index=False)
-
-# Display a processing summary
-print("\nData cleaning completed successfully.")
-print(f"Total planets retained: {len(df)}")
-print(f"Dataset dimensions: {df.shape}")
-print(f"Cleaned dataset saved to: {OUTPUT_PATH}")
+def load_data():
+    """Load the raw exoplanet dataset."""
+    return pd.read_csv(INPUT_PATH)
 
 
+def rename_columns(df):
+    """Replace NASA abbreviations with descriptive column names."""
+    return df.rename(columns=COLUMN_NAMES, errors="raise")
 
 
+def validate_data(df):
+    """Check the dataset for duplicates and invalid measurements."""
+
+    duplicate_rows = df.duplicated().sum()
+    duplicate_planets = df.duplicated(
+        subset=["planet_name"]
+    ).sum()
+
+    if duplicate_rows > 0:
+        raise ValueError(
+            f"Found {duplicate_rows} duplicate rows."
+        )
+
+    if duplicate_planets > 0:
+        raise ValueError(
+            f"Found {duplicate_planets} duplicate planet names."
+        )
+
+    for column in MEASUREMENT_COLUMNS:
+        invalid_count = (df[column] <= 0).sum()
+
+        if invalid_count > 0:
+            raise ValueError(
+                f"Found {invalid_count} invalid values in {column}."
+            )
+
+    print("Data validation passed.")
+
+
+def save_data(df):
+    """Save the cleaned dataset to a CSV file."""
+    OUTPUT_PATH.parent.mkdir(parents=True, exist_ok=True)
+    df.to_csv(OUTPUT_PATH, index=False)
+
+
+# ==============================
+# Main execution
+# ==============================
+
+def main():
+    print("ExoScope Data Cleaning")
+    print("-" * 30)
+
+    df = load_data()
+
+    print(f"Records loaded: {len(df)}")
+
+    df = rename_columns(df)
+
+    validate_data(df)
+
+    save_data(df)
+
+    print("\nData cleaning completed successfully.")
+    print(f"Total planets retained: {len(df)}")
+    print(f"Dataset dimensions: {df.shape}")
+    print(f"Cleaned dataset saved to: {OUTPUT_PATH}")
+
+
+if __name__ == "__main__":
+    main()
